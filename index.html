@@ -144,7 +144,6 @@
       </div>
     </div>
   </section>
-
   <main class="container">
     <section class="card">
       <div class="row-flex" style="justify-content: space-between;">
@@ -519,6 +518,15 @@
     const saveViewerMessages = m => writeJson(VIEWER_MESSAGES_STORAGE_KEY, Array.isArray(m) ? m : []);
     const isItemAvailable = item => String(item && item.saleStatus ? item.saleStatus : "متوفر") !== "غير متوفر" && String(item && item.saleStatus ? item.saleStatus : "") !== "تم البيع";
 
+    // إظهار 3 أرقام فقط من رقم البائع وإخفاء البقية حتى يتم القسم
+    function maskSellerPhoneForOath(phone) {
+      const digits = normalizeArabicDigits(String(phone || "")).replace(/\D/g, "");
+      if (!digits) return "***";
+      const visibleThree = digits.slice(0, 3);
+      const hiddenCount = Math.max(3, digits.length - 3);
+      return `${visibleThree}${"*".repeat(hiddenCount)}`;
+    }
+
     function sanitizeSafeUrl(rawSrc) {
       const clean = String(rawSrc || "").trim();
       if (!clean || /^(javascript|vbscript|data:text\/html):/i.test(clean)) return "";
@@ -786,7 +794,6 @@
       });
     }
 
-    // دالة ضغط الصور تلقائياً قبل الرفع (تُرجع base64 وmimeType وextension وتعمل لرفع العروض والإعلانات)
     function compressImageFile(file, maxWidth = MAX_IMAGE_WIDTH, quality = IMAGE_JPEG_QUALITY, maxHeight = MAX_IMAGE_HEIGHT) {
       return new Promise((resolve, reject) => {
         if (!file || !/^image\//i.test(file.type || "") || /image\/svg\+xml/i.test(file.type || "")) {
@@ -1031,7 +1038,6 @@
       descEl.value = r.cleanedDesc;
       if (previewEl) previewEl.textContent = (r.convertedList && r.convertedList.length) ? `تم تحويل الأرقام (حتى 3 خانات) إلى حروف: ${r.convertedList.join(" | ")}` : "";
     }
-
     function ensureSerialNumbers(list, persist = true) {
       if (!Array.isArray(list)) return [];
       let maxSerial = 0, changed = false;
@@ -1291,8 +1297,9 @@
         const canEdit = isListingOwner(item) || isAdminLoggedIn, canDelete = isAdminLoggedIn || isListingOwner(item);
         const isPhoneRevealed = Boolean(revealedPhonesSession[String(item.id)]), isLiked = Boolean(userLikes[String(item.id)]), isExpanded = Boolean(expandedDetailsMap[String(item.id)]);
         const fullDesc = String(item.desc || ""), previewDesc = fullDesc.length > 55 && !isExpanded ? fullDesc.slice(0, 55) + "..." : fullDesc;
+        const maskedSellerPhone = maskSellerPhoneForOath(item.phone);
         const extraPhotosHtml = isExpanded && imgs.length > 1 ? `<div class="row-flex" style="margin:6px 0;">${imgs.slice(1).map(src => { const s = sanitizeSafeUrl(src); return s ? `<img src="${escapeHtml(s)}" alt="صورة إضافية" style="width:70px;height:55px;object-fit:cover;border-radius:6px;border:1px solid #d1d5db;" onerror="this.style.display='none';" />` : ""; }).join("")}</div>` : "";
-        return `<article class="listing-card"><img class="listing-img" src="${escapeHtml(resolveImageSrc(imgs[0]))}" alt="${escapeHtml(item.title)}" onerror="this.onerror=null;this.src='${fallbackImg}';" /><div class="listing-body"><div><div class="listing-top-bar"><div class="row-flex" style="gap:6px;"><span class="serial-badge">رقم المعروض: #${escapeHtml(String(serialNum))}</span><span class="status-badge ${available ? "status-available" : "status-sold"}">${available ? "✅" : "⛔"} ${available ? "متوفر" : "غير متوفر"}</span><span class="listing-date-tag">🕒 ${escapeHtml(itemDateTime)}</span></div></div><div class="listing-title-bar"><h3 style="font-size:1.02rem;color:#111827;">${escapeHtml(item.title)}</h3>${canEdit ? `<button type="button" class="owner-status-icon-btn ${available ? "is-available" : "is-unavailable"}" onclick="toggleSaleStatusQuick('${escapeHtml(item.id)}')"><span>${available ? "🔒" : "🔓"}</span><span>${available ? "جعله غير متوفر" : "جعله متوفر"}</span></button>` : ""}</div><div class="listing-meta">${escapeHtml(item.area)} — النوع: <strong>${escapeHtml(item.type)}</strong></div><div class="listing-price">المبلغ: ${escapeHtml(item.price)}</div><p style="font-size:0.88rem;color:#374151;margin-bottom:4px;">${escapeHtml(previewDesc)}</p>${isExpanded ? `<div style="font-size:0.83rem;color:#374151;background:#f9fafb;padding:8px;border-radius:8px;border:1px solid #e5e7eb;margin-bottom:6px;"><div><strong>الرقم التسلسلي:</strong> #${escapeHtml(String(serialNum))}</div><div><strong>الوقت والتاريخ:</strong> ${escapeHtml(itemDateTime)}</div><div><strong>نوع العرض:</strong> ${escapeHtml(item.title)}</div><div><strong>المنطقة:</strong> ${escapeHtml(item.area)}</div><div><strong>التصنيف:</strong> ${escapeHtml(item.type)}</div><div><strong>التفاصيل الكاملة:</strong> ${escapeHtml(fullDesc || "لا توجد تفاصيل إضافية.")}</div>${extraPhotosHtml}</div>` : ""}<button type="button" class="more-link-btn" onclick="toggleMoreDetails('${escapeHtml(item.id)}')">${isExpanded ? "إخفاء التفاصيل ▲" : "المزيد..."}</button>${isPhoneRevealed ? `<div class="phone-reveal-box">رقم المعلن: ${escapeHtml(revealedPhonesSession[String(item.id)])}</div>` : `<button type="button" class="btn-success" style="width:100%;margin:8px 0;" onclick="openOathModal('${escapeHtml(item.id)}')">اضغط لمعرفة الرقم</button>`}</div><div><div class="row-flex" style="margin-bottom:6px;"><button type="button" class="like-btn ${isLiked ? "liked" : ""}" onclick="toggleLikeListing('${escapeHtml(item.id)}')"><span>${isLiked ? "❤️" : "🤍"}</span><span>أعجبني</span></button><button type="button" class="action-mini-btn" onclick="copyListingLink('${escapeHtml(item.id)}')">🔗 نسخ الرابط</button></div><div class="copy-toast">${escapeHtml(copyFeedbackMap[String(item.id)] || "")}</div><div class="row-flex">${canEdit ? `<button type="button" class="btn-soft" onclick="openModal('${escapeHtml(item.id)}')">تعديل</button>` : ""}${canDelete ? `<button type="button" class="btn-danger" onclick="deleteListing('${escapeHtml(item.id)}')">حذف</button>` : ""}</div></div></div></article>`;
+        return `<article class="listing-card"><img class="listing-img" src="${escapeHtml(resolveImageSrc(imgs[0]))}" alt="${escapeHtml(item.title)}" onerror="this.onerror=null;this.src='${fallbackImg}';" /><div class="listing-body"><div><div class="listing-top-bar"><div class="row-flex" style="gap:6px;"><span class="serial-badge">رقم المعروض: #${escapeHtml(String(serialNum))}</span><span class="status-badge ${available ? "status-available" : "status-sold"}">${available ? "✅" : "⛔"} ${available ? "متوفر" : "غير متوفر"}</span><span class="listing-date-tag">🕒 ${escapeHtml(itemDateTime)}</span></div></div><div class="listing-title-bar"><h3 style="font-size:1.02rem;color:#111827;">${escapeHtml(item.title)}</h3>${canEdit ? `<button type="button" class="owner-status-icon-btn ${available ? "is-available" : "is-unavailable"}" onclick="toggleSaleStatusQuick('${escapeHtml(item.id)}')"><span>${available ? "🔒" : "🔓"}</span><span>${available ? "جعله غير متوفر" : "جعله متوفر"}</span></button>` : ""}</div><div class="listing-meta">${escapeHtml(item.area)} — النوع: <strong>${escapeHtml(item.type)}</strong></div><div class="listing-price">المبلغ: ${escapeHtml(item.price)}</div><p style="font-size:0.88rem;color:#374151;margin-bottom:4px;">${escapeHtml(previewDesc)}</p>${isExpanded ? `<div style="font-size:0.83rem;color:#374151;background:#f9fafb;padding:8px;border-radius:8px;border:1px solid #e5e7eb;margin-bottom:6px;"><div><strong>الرقم التسلسلي:</strong> #${escapeHtml(String(serialNum))}</div><div><strong>الوقت والتاريخ:</strong> ${escapeHtml(itemDateTime)}</div><div><strong>نوع العرض:</strong> ${escapeHtml(item.title)}</div><div><strong>المنطقة:</strong> ${escapeHtml(item.area)}</div><div><strong>التصنيف:</strong> ${escapeHtml(item.type)}</div><div><strong>التفاصيل الكاملة:</strong> ${escapeHtml(fullDesc || "لا توجد تفاصيل إضافية.")}</div>${extraPhotosHtml}</div>` : ""}<button type="button" class="more-link-btn" onclick="toggleMoreDetails('${escapeHtml(item.id)}')">${isExpanded ? "إخفاء التفاصيل ▲" : "المزيد..."}</button>${isPhoneRevealed ? `<div class="phone-reveal-box">رقم المعلن: ${escapeHtml(revealedPhonesSession[String(item.id)])}</div>` : `<button type="button" class="btn-success" style="width:100%;margin:8px 0;" onclick="openOathModal('${escapeHtml(item.id)}')">اضغط لمعرفة الرقم (${escapeHtml(maskedSellerPhone)})</button>`}</div><div><div class="row-flex" style="margin-bottom:6px;"><button type="button" class="like-btn ${isLiked ? "liked" : ""}" onclick="toggleLikeListing('${escapeHtml(item.id)}')"><span>${isLiked ? "❤️" : "🤍"}</span><span>أعجبني</span></button><button type="button" class="action-mini-btn" onclick="copyListingLink('${escapeHtml(item.id)}')">🔗 نسخ الرابط</button></div><div class="copy-toast">${escapeHtml(copyFeedbackMap[String(item.id)] || "")}</div><div class="row-flex">${canEdit ? `<button type="button" class="btn-soft" onclick="openModal('${escapeHtml(item.id)}')">تعديل</button>` : ""}${canDelete ? `<button type="button" class="btn-danger" onclick="deleteListing('${escapeHtml(item.id)}')">حذف</button>` : ""}</div></div></div></article>`;
       }).join("");
       renderPaginationBar(filtered.length, paginatedItems.length);
       updateAfterMoreAdsVisibility(filtered.length, paginatedItems.length);
